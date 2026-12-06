@@ -1,38 +1,33 @@
-name: 01 - Quality CI
+name: BikeCast Quality CI
 
-# На каждый push в master и при ручном запуске.
 on:
   push:
-    branches:
-      - master
+    branches: [master, main]
+    paths:
+      - bikecast.py
+      - data/bike-sharing.zip
+      - requirements-ml.txt
+      - tests/test_bikecast.py
+      - pyproject.toml
+      - .gitverse/workflows/01-quality.yaml
   workflow_dispatch:
 
 jobs:
   quality:
-    name: Анализ качества и проверки
     runs-on: ubuntu-latest
+    timeout-minutes: 8
     steps:
-      - name: Получить исходники
-        uses: actions/checkout@v4
-
-      - name: Подготовить Python
-        uses: actions/setup-python@v5
+      - uses: actions/checkout@v4
         with:
-          python-version: '3.11'
-
-      - name: Установить инструменты проверки
-        run: python -m pip install -r requirements-dev.txt
-
-      # Выполняем все проверки до конца и возвращаем ненулевой код,
-      # если хотя бы одна проверка обнаружила проблему.
-      - name: Quality gate
-        run: python scripts/quality_gate.py
-
-      - name: Сохранить отчет, даже при неудаче
-        if: ${{ always() }}
-        uses: actions/upload-artifact@v4
+          persist-credentials: false
+      - uses: actions/setup-python@v5
         with:
-          name: quality-report
-          path: reports/quality.json
-          if-no-files-found: warn
-          retention-days: 7
+          python-version: '3.12'
+      - name: Install model and lint dependencies
+        run: python -m pip install -r requirements-ml.txt ruff==0.11.13
+      - name: Check imports and undefined names (Ruff)
+        run: ruff check bikecast.py tests/test_bikecast.py
+      - name: Verify the UCI fingerprint, time order and split coverage
+        run: python -m bikecast check-data
+      - name: Test clock-aligned lags, leakage, malformed input and exported metrics
+        run: python -m unittest discover -s tests -p test_bikecast.py -v
